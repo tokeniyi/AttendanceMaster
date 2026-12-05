@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: test-${{ github.ref }}
@@ -20,37 +20,46 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
 
-      - name: Verify standard npm installation
+      - name: Apply compatible security fixes and save lockfile
+        if: >-
+          github.event.pull_request.head.ref == 'chore/dependency-stability-main' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        env:
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          npm install --package-lock-only --ignore-scripts
+
+          set +e
+          npm audit fix --package-lock-only
+          audit_fix_status=$?
+          set -e
+          echo "npm audit fix --package-lock-only exit code: $audit_fix_status"
+
+          if ! git diff --quiet -- package.json package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package.json package-lock.json
+            git commit -m "chore(deps): apply compatible security fixes"
+            git push origin "HEAD:${PR_BRANCH}"
+          else
+            echo "No manifest or lockfile changes were produced."
+          fi
+
+      - name: Install dependencies from committed lockfile
         run: npm ci
 
-      - name: Record installed dependency versions
+      - name: Verify key dependency versions and peer resolution
         run: npm ls next react react-dom eslint-config-next sharp vitest vite @vitest/mocker tinypool postcss
-
-      - name: Preview non-forced security fixes
-        shell: bash
-        run: |
-          set +e
-          npm audit fix --dry-run --json > "$RUNNER_TEMP/audit-fix-preview.json" 2>&1
-          status=$?
-          echo "npm audit fix --dry-run exit code: $status"
-          node <<'NODE'
-          const fs = require('node:fs');
-          const report = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/audit-fix-preview.json', 'utf8'));
-          console.log(JSON.stringify({
-            added: report.added,
-            removed: report.removed,
-            changed: report.changed,
-            audited: report.audited,
-            vulnerabilities: report.audit?.metadata?.vulnerabilities ?? report.metadata?.vulnerabilities
-          }, null, 2));
-          NODE
-          exit 0
 
       - name: Run tests
         run: npm test
@@ -67,12 +76,18 @@ jobs:
       - name: Run typecheck
         run: npm run typecheck
 
-      - name: Capture dependency audit baseline
+      - name: Run dependency security audit
         shell: bash
         run: |
           set +e
           npm audit --json > "$RUNNER_TEMP/npm-audit.json" 2>&1
           status=$?
-          echo "npm audit exit code: $status"
+          set -e
+          node <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/npm-audit.json', 'utf8'));
+          console.log('Dependency audit summary:');
+          console.log(JSON.stringify(report.metadata?.vulnerabilities ?? {}, null, 2));
+          NODE
           cat "$RUNNER_TEMP/npm-audit.json"
-          exit 0
+          exit "$status"
