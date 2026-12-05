@@ -11,20 +11,20 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.43.1",
+    "@supabase/supabase-js": "^2.120.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^3.6.0",
     "framer-motion": "^12.38.0",
-    "fuse.js": "^7.3.0",
+    "fuse.js": "^7.5.0",
     "lucide-react": "^0.475.0",
     "next": "15.5.29",
-    "papaparse": "^5.5.3",
+    "papaparse": "^5.7.1",
     "react": "19.0.9",
     "react-dom": "19.0.9",
     "tailwind-merge": "^2.6.1",
     "tesseract.js": "^5.1.1",
-    "@supabase/ssr": "^0.6.1"
+    "@supabase/ssr": "^0.12.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
