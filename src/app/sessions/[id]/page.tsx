@@ -186,7 +186,7 @@ export default function SessionWorkspace() {
       top: Math.max(0, (bbox.y0 + bbox.y1) / 2 * zoom - panel.clientHeight / 2),
       behavior: 'smooth',
     });
-  }, [focusedRowIdx, zoom]);
+  }, [focusedRowIdx, zoom, tableData]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -200,9 +200,9 @@ export default function SessionWorkspace() {
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [focusedRowIdx, tableData, history, historyIdx]);
+  }, [focusedRowIdx, tableData, history, historyIdx, approveRow, undo, redo]);
 
-  const pushHistory = (newData: MatchResult[]) => {
+  const pushHistory = useCallback((newData: MatchResult[]) => {
     startTransition(() => {
       setTableData(newData);
       const newHistory = history.slice(0, historyIdx + 1);
@@ -212,10 +212,25 @@ export default function SessionWorkspace() {
       const max = newData.reduce((m, r) => Math.max(m, r.columns?.length ?? 1), 1);
       setNumCols(max);
     });
-  };
+  }, [history, historyIdx, startTransition]);
 
-  const undo = () => { if (historyIdx > 0) { startTransition(() => { setTableData(history[historyIdx - 1]); setHistoryIdx(h => h - 1); }); } };
-  const redo = () => { if (historyIdx < history.length - 1) { startTransition(() => { setTableData(history[historyIdx + 1]); setHistoryIdx(h => h + 1); }); } };
+  const undo = useCallback(() => {
+    if (historyIdx > 0) {
+      startTransition(() => {
+        setTableData(history[historyIdx - 1]);
+        setHistoryIdx(h => h - 1);
+      });
+    }
+  }, [history, historyIdx, startTransition]);
+
+  const redo = useCallback(() => {
+    if (historyIdx < history.length - 1) {
+      startTransition(() => {
+        setTableData(history[historyIdx + 1]);
+        setHistoryIdx(h => h + 1);
+      });
+    }
+  }, [history, historyIdx, startTransition]);
 
   const editCell = (rowIdx: number, colIdx: number, value: string) => {
     const nd = tableData.map((r, i) => {
@@ -238,11 +253,11 @@ export default function SessionWorkspace() {
     pushHistory(nd);
   };
 
-  const approveRow = (idx: number) => {
+  const approveRow = useCallback((idx: number) => {
     const nd = tableData.map((r, i) => i !== idx ? r : { ...r, status: 'approved' as const });
     pushHistory(nd);
     setFocusedRowIdx(i => (i !== null && i < tableData.length - 1) ? i + 1 : i);
-  };
+  }, [tableData, pushHistory]);
 
   const flagRow = (idx: number) => {
     const nd = tableData.map((r, i) => i !== idx ? r : { ...r, status: 'flagged' as const });
@@ -415,6 +430,7 @@ export default function SessionWorkspace() {
           <div ref={imagePanelRef} className="flex-1 overflow-auto scrollbar-hide p-8">
             <div className="relative inline-block transition-transform duration-500 ease-out origin-top-left" style={{ transform: `scale(${zoom})` }}>
               {sourceImageUrl && (
+                {/* eslint-disable-next-line @next/next/no-img-element -- Preserve the source image's native dimensions so OCR bounding boxes stay aligned. */}
                 <img src={sourceImageUrl} alt="Source" className="max-w-none shadow-2xl border border-white/10 rounded-sm" />
               )}
               {/* Debug overlay: show all region bboxes when debug mode active */}
