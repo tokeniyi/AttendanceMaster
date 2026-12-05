@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: test-${{ github.ref }}
@@ -19,11 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -33,33 +31,6 @@ jobs:
           npm install --global npm@11.21.3
           node --version
           npm --version
-
-      - name: Apply compatible security fixes and save lockfile
-        if: >-
-          github.event.pull_request.head.ref == 'chore/dependency-stability-main' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        shell: bash
-        env:
-          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
-        run: |
-          set -euo pipefail
-          npm install --package-lock-only --ignore-scripts
-
-          set +e
-          npm audit fix --package-lock-only
-          audit_fix_status=$?
-          set -e
-          echo "npm audit fix --package-lock-only exit code: $audit_fix_status"
-
-          if ! git diff --quiet -- package.json package-lock.json; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package.json package-lock.json
-            git commit -m "chore(deps): apply compatible security fixes"
-            git push origin "HEAD:${PR_BRANCH}"
-          else
-            echo "No manifest or lockfile changes were produced."
-          fi
 
       - name: Install dependencies from committed lockfile
         run: npm ci
