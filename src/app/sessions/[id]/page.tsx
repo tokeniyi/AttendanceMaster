@@ -188,20 +188,6 @@ export default function SessionWorkspace() {
     });
   }, [focusedRowIdx, zoom, tableData]);
 
-  // Keyboard navigation
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      if (e.key === 'ArrowDown') setFocusedRowIdx(p => Math.min((p ?? 0) + 1, tableData.length - 1));
-      if (e.key === 'ArrowUp') setFocusedRowIdx(p => Math.max((p ?? 0) - 1, 0));
-      if (e.key === 'Enter' && focusedRowIdx !== null) approveRow(focusedRowIdx);
-      if ((e.ctrlKey || e.metaKey) && e.key === 'z') undo();
-      if ((e.ctrlKey || e.metaKey) && e.key === 'y') redo();
-    };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [focusedRowIdx, tableData, history, historyIdx, approveRow, undo, redo]);
-
   const pushHistory = useCallback((newData: MatchResult[]) => {
     startTransition(() => {
       setTableData(newData);
@@ -258,6 +244,20 @@ export default function SessionWorkspace() {
     pushHistory(nd);
     setFocusedRowIdx(i => (i !== null && i < tableData.length - 1) ? i + 1 : i);
   }, [tableData, pushHistory]);
+
+  // Keyboard navigation
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.key === 'ArrowDown') setFocusedRowIdx(p => Math.min((p ?? 0) + 1, tableData.length - 1));
+      if (e.key === 'ArrowUp') setFocusedRowIdx(p => Math.max((p ?? 0) - 1, 0));
+      if (e.key === 'Enter' && focusedRowIdx !== null) approveRow(focusedRowIdx);
+      if ((e.ctrlKey || e.metaKey) && e.key === 'z') undo();
+      if ((e.ctrlKey || e.metaKey) && e.key === 'y') redo();
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [focusedRowIdx, tableData, history, historyIdx, approveRow, undo, redo]);
 
   const flagRow = (idx: number) => {
     const nd = tableData.map((r, i) => i !== idx ? r : { ...r, status: 'flagged' as const });
