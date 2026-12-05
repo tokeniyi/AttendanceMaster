@@ -186,23 +186,9 @@ export default function SessionWorkspace() {
       top: Math.max(0, (bbox.y0 + bbox.y1) / 2 * zoom - panel.clientHeight / 2),
       behavior: 'smooth',
     });
-  }, [focusedRowIdx, zoom]);
+  }, [focusedRowIdx, zoom, tableData]);
 
-  // Keyboard navigation
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      if (e.key === 'ArrowDown') setFocusedRowIdx(p => Math.min((p ?? 0) + 1, tableData.length - 1));
-      if (e.key === 'ArrowUp') setFocusedRowIdx(p => Math.max((p ?? 0) - 1, 0));
-      if (e.key === 'Enter' && focusedRowIdx !== null) approveRow(focusedRowIdx);
-      if ((e.ctrlKey || e.metaKey) && e.key === 'z') undo();
-      if ((e.ctrlKey || e.metaKey) && e.key === 'y') redo();
-    };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [focusedRowIdx, tableData, history, historyIdx]);
-
-  const pushHistory = (newData: MatchResult[]) => {
+  const pushHistory = useCallback((newData: MatchResult[]) => {
     startTransition(() => {
       setTableData(newData);
       const newHistory = history.slice(0, historyIdx + 1);
@@ -212,10 +198,25 @@ export default function SessionWorkspace() {
       const max = newData.reduce((m, r) => Math.max(m, r.columns?.length ?? 1), 1);
       setNumCols(max);
     });
-  };
+  }, [history, historyIdx, startTransition]);
 
-  const undo = () => { if (historyIdx > 0) { startTransition(() => { setTableData(history[historyIdx - 1]); setHistoryIdx(h => h - 1); }); } };
-  const redo = () => { if (historyIdx < history.length - 1) { startTransition(() => { setTableData(history[historyIdx + 1]); setHistoryIdx(h => h + 1); }); } };
+  const undo = useCallback(() => {
+    if (historyIdx > 0) {
+      startTransition(() => {
+        setTableData(history[historyIdx - 1]);
+        setHistoryIdx(h => h - 1);
+      });
+    }
+  }, [history, historyIdx, startTransition]);
+
+  const redo = useCallback(() => {
+    if (historyIdx < history.length - 1) {
+      startTransition(() => {
+        setTableData(history[historyIdx + 1]);
+        setHistoryIdx(h => h + 1);
+      });
+    }
+  }, [history, historyIdx, startTransition]);
 
   const editCell = (rowIdx: number, colIdx: number, value: string) => {
     const nd = tableData.map((r, i) => {
@@ -238,11 +239,25 @@ export default function SessionWorkspace() {
     pushHistory(nd);
   };
 
-  const approveRow = (idx: number) => {
+  const approveRow = useCallback((idx: number) => {
     const nd = tableData.map((r, i) => i !== idx ? r : { ...r, status: 'approved' as const });
     pushHistory(nd);
     setFocusedRowIdx(i => (i !== null && i < tableData.length - 1) ? i + 1 : i);
-  };
+  }, [tableData, pushHistory]);
+
+  // Keyboard navigation
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.key === 'ArrowDown') setFocusedRowIdx(p => Math.min((p ?? 0) + 1, tableData.length - 1));
+      if (e.key === 'ArrowUp') setFocusedRowIdx(p => Math.max((p ?? 0) - 1, 0));
+      if (e.key === 'Enter' && focusedRowIdx !== null) approveRow(focusedRowIdx);
+      if ((e.ctrlKey || e.metaKey) && e.key === 'z') undo();
+      if ((e.ctrlKey || e.metaKey) && e.key === 'y') redo();
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [focusedRowIdx, tableData, history, historyIdx, approveRow, undo, redo]);
 
   const flagRow = (idx: number) => {
     const nd = tableData.map((r, i) => i !== idx ? r : { ...r, status: 'flagged' as const });
@@ -415,7 +430,11 @@ export default function SessionWorkspace() {
           <div ref={imagePanelRef} className="flex-1 overflow-auto scrollbar-hide p-8">
             <div className="relative inline-block transition-transform duration-500 ease-out origin-top-left" style={{ transform: `scale(${zoom})` }}>
               {sourceImageUrl && (
-                <img src={sourceImageUrl} alt="Source" className="max-w-none shadow-2xl border border-white/10 rounded-sm" />
+                <>
+                  {/* Preserve native dimensions so OCR bounding boxes stay aligned. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={sourceImageUrl} alt="Source" className="max-w-none shadow-2xl border border-white/10 rounded-sm" />
+                </>
               )}
               {/* Debug overlay: show all region bboxes when debug mode active */}
               {showDebug && tableData.map((row, idx) => row.bbox && (

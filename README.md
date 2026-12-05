@@ -32,7 +32,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
 
 ### 4. Installation
 ```bash
-npm ci --legacy-peer-deps   # or npm install --legacy-peer-deps
+npm ci
 ```
 
 ### 5. Run Locally

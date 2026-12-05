@@ -23,13 +23,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout PR as read-only source data
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
 
       - name: Contextual review with Kilo AI
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           KILO_API_KEY: ${{ secrets.KILO_API_KEY }}
           KILO_MODEL: ${{ vars.KILO_MODEL || 'kilo-auto/free' }}
@@ -63,9 +63,11 @@ jobs:
             const changedFiles = await github.paginate(github.rest.pulls.listFiles, {
               owner, repo, pull_number, per_page: 100
             });
-            const changed = changedFiles.map(f => f.filename).filter(safe);
+            // Filter before building the outbound payload; excluded paths must never leave the runner.
+            const reviewableFiles = changedFiles.filter(f => safe(f.filename));
+            const changed = reviewableFiles.map(f => f.filename);
             let diff = '', patchesIncluded = 0;
-            for (const f of changedFiles) {
+            for (const f of reviewableFiles) {
               const part = `File: ${f.filename}\n${f.patch || '[No text patch available]'}\n\n`;
               if (diff.length + part.length > 32000) break;
               diff += part;
@@ -154,7 +156,7 @@ jobs:
             const prompt = JSON.stringify({
               title: pr.title, description: (pr.body || '').slice(0,3500),
               head_sha: pr.head.sha, base_sha: pr.base.sha,
-              patches_included: patchesIncluded, patches_total: changedFiles.length,
+              patches_included: patchesIncluded, patches_total: reviewableFiles.length,
               repository_files_eligible: all.length, scan_capped: scanCapped,
               ci_snapshot: ci, diff,
               context: contextFiles
