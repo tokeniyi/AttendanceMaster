@@ -12,7 +12,7 @@ This file records the dependency groups changed in this PR and the CI evidence f
 - Framework security patch: Next.js and `eslint-config-next` 15.5.29; React and React DOM 19.0.9.
 - Transitive security fixes and Vitest 4.1.12 applied.
 - Resolved Sharp version: 0.35.6.
-- Latest completed security audit: 0 vulnerabilities.
+- Latest completed security audit: 0 vulnerabilities (0 info, 0 low, 0 moderate, 0 high, 0 critical).
 - Standard `npm ci` works without `--legacy-peer-deps`.
 
 ## Completed controlled library groups
@@ -25,14 +25,14 @@ This file records the dependency groups changed in this PR and the CI evidence f
 - `papaparse`: `^5.5.3` → `^5.7.1`.
 - Compatibility: `@supabase/ssr@0.12.7` declares peer `@supabase/supabase-js ^2.114.0`; resolved Supabase JS 2.120.0 satisfies it.
 - Relevant app paths: cookie-based Supabase browser/server client and middleware; fuzzy member matching; CSV import/export.
-- CI run: [47534904774](https://github.com/tokeniyi/AttendanceMaster/actions/runs/47534904774) — passed tests, build, lint, typecheck and audit.
+- CI run: [47535329839](https://github.com/tokeniyi/AttendanceMaster/actions/runs/47535329839) — passed tests, build, lint, typecheck and audit.
 
 ### Tailwind framework pair
 
 - `tailwindcss`: `^4.0.0` → `^4.3.5`.
 - `@tailwindcss/postcss`: `^4.0.0` → `^4.3.5`.
 - These are updated together to keep the Tailwind core and PostCSS integration aligned.
-- A refreshed npm lockfile is committed for this group. The full test workflow is being run on the commit containing the matching manifest and lockfile.
+- A refreshed npm lockfile is committed for this group. CI run [47535329839](https://github.com/tokeniyi/AttendanceMaster/actions/runs/47535329839) passed on the committed manifest and lockfile.
 
 ## Still under controlled review
 
@@ -51,3 +51,10 @@ This file records the dependency groups changed in this PR and the CI evidence f
 - OCR asset source/version/checksum and the missing `worker.min.js.LICENSE.txt` still need confirmation.
 - The repository has no root `LICENSE`; the project owner must choose its intended licence.
 - SQL approval-function contract issue is reserved for a separate application/data-integrity task.
+
+## Final validation
+
+- Final branch head: `a1a370630e681bbefe8a0b2b57525c918599a835`.
+- CI run: [47535329839](https://github.com/tokeniyi/AttendanceMaster/actions/runs/47535329839) — successful.
+- 18 test files passed; production build generated 9/9 static pages; lint and typecheck passed; npm audit reported zero vulnerabilities.
+- The temporary lockfile refresh workflow was removed after the manifest and lockfile were confirmed in sync.
