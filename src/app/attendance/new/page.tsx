@@ -329,9 +329,11 @@ export default function NewAttendancePage() {
               {/* Image preview */}
               {image && (
                 <div className="mx-auto max-w-xs rounded-xl overflow-hidden border border-border opacity-60">
-                  {/* Local blob URL preview; no remote image optimisation is possible here. */}
-                  { /* eslint-disable-next-line @next/next/no-img-element */ }
-                  <img src={image} alt="Preview" className="w-full object-contain max-h-40" />
+                  { /* Local blob URL preview; no remote image optimisation is possible here. */ }
+                  <>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={image} alt="Preview" className="w-full object-contain max-h-40" />
+                  </>
                 </div>
               )}
             </div>
