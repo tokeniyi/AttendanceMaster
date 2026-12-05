@@ -7,44 +7,26 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  validate:
+  test:
     name: Install, test, build, lint, typecheck, and audit
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
-      - name: Resolve dependencies and refresh lockfile
-        run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
-
-      - name: Commit generated lockfile to the feature branch
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        run: |
-          if ! git diff --quiet -- package-lock.json; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            git commit -m "chore(deps): refresh lockfile for Next.js 15.5.29"
-            git push origin "HEAD:${GITHUB_HEAD_REF}"
-          else
-            echo "package-lock.json is already consistent with package.json."
-          fi
-
-      - name: Install dependencies from lockfile
+      - name: Install dependencies
         run: npm ci --legacy-peer-deps
 
       - name: Run tests
