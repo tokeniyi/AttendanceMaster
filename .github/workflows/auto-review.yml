@@ -58,7 +58,7 @@ jobs:
 
       - name: Create reviewer app token
         id: app-token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.REVIEWER_APP_ID }}
           private-key: ${{ steps.key.outputs.pem }}
