@@ -28,6 +28,12 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Use npm CLI with the peer-dependency resolver fix
+        run: |
+          npm install --global npm@11.21.3
+          node --version
+          npm --version
+
       - name: Apply compatible security fixes and save lockfile
         if: >-
           github.event.pull_request.head.ref == 'chore/dependency-stability-main' &&
