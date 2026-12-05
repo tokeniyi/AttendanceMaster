@@ -430,9 +430,11 @@ export default function SessionWorkspace() {
           <div ref={imagePanelRef} className="flex-1 overflow-auto scrollbar-hide p-8">
             <div className="relative inline-block transition-transform duration-500 ease-out origin-top-left" style={{ transform: `scale(${zoom})` }}>
               {sourceImageUrl && (
-                {/* Preserve native dimensions so OCR bounding boxes stay aligned. */}
-                { /* eslint-disable-next-line @next/next/no-img-element */ }
-                <img src={sourceImageUrl} alt="Source" className="max-w-none shadow-2xl border border-white/10 rounded-sm" />
+                <>
+                  {/* Preserve native dimensions so OCR bounding boxes stay aligned. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={sourceImageUrl} alt="Source" className="max-w-none shadow-2xl border border-white/10 rounded-sm" />
+                </>
               )}
               {/* Debug overlay: show all region bboxes when debug mode active */}
               {showDebug && tableData.map((row, idx) => row.bbox && (
