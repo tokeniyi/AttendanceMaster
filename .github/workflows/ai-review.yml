@@ -23,13 +23,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout PR as read-only source data
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
 
       - name: Contextual review with Kilo AI
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         env:
           KILO_API_KEY: ${{ secrets.KILO_API_KEY }}
           KILO_MODEL: ${{ vars.KILO_MODEL || 'kilo-auto/free' }}
