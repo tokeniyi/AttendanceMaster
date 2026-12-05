@@ -329,6 +329,7 @@ export default function NewAttendancePage() {
               {/* Image preview */}
               {image && (
                 <div className="mx-auto max-w-xs rounded-xl overflow-hidden border border-border opacity-60">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- Preview uses a local blob URL directly; no remote image optimisation is possible here. */}
                   <img src={image} alt="Preview" className="w-full object-contain max-h-40" />
                 </div>
               )}
