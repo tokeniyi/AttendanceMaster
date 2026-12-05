@@ -1,0 +1,51 @@
+name: Temporary dependency lock refresh
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dependency-lock-refresh-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  refresh-lockfile:
+    if: >-
+      github.event.pull_request.head.ref == 'chore/dependency-stability-main' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Use the compatible npm resolver
+        run: |
+          npm install --global npm@11.21.3
+          npm --version
+
+      - name: Regenerate package lock from the manifest
+        run: npm install --package-lock-only --ignore-scripts
+
+      - name: Commit regenerated lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "chore(deps): regenerate lockfile for reviewed updates"
+            git push origin "HEAD:${GITHUB_HEAD_REF}"
+          else
+            echo "Lockfile already matches package.json."
+          fi
