@@ -40,17 +40,6 @@ jobs:
           cat "$RUNNER_TEMP/audit-fix-preview.json"
           exit 0
 
-      - name: Preview non-forced dependency security fixes
-        shell: bash
-        run: |
-          set +e
-          npm audit fix --dry-run --json > "$RUNNER_TEMP/audit-fix-preview.json" 2>&1
-          status=$?
-          echo "npm audit fix --dry-run exit code: $status"
-          echo "----- npm audit fix dry-run report -----"
-          cat "$RUNNER_TEMP/audit-fix-preview.json"
-          exit 0
-
       - name: Run tests
         run: npm test
 
