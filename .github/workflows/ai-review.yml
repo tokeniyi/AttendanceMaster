@@ -152,6 +152,7 @@ jobs:
               'CI is only a snapshot, not proof of test completeness.',
               'Return headings: Summary, Confirmed Findings, Potential Risks, Tests, Coverage and Limitations.',
               'If no substantiated findings, state that; do not claim approval.'
+              'Keep the final review concise (no more than about 1200 words) and prioritize actionable, evidence-backed findings.'
             ].join(' ');
             const prompt = JSON.stringify({
               title: pr.title, description: (pr.body || '').slice(0,3500),
@@ -167,7 +168,7 @@ jobs:
               body: JSON.stringify({
                 model: process.env.KILO_MODEL,
                 messages: [{role:'system',content:system},{role:'user',content:prompt}],
-                max_tokens: 4000, temperature: 0.1
+                max_tokens: 8000, temperature: 0.1
               }),
               signal: AbortSignal.timeout(180000)
             });
@@ -197,6 +198,10 @@ jobs:
               core.error('Kilo gateway error diagnostics: ' + JSON.stringify({
                 http_status: response.status,
                 content_type: contentType,
+                resolved_model: data?.model ?? '(missing)',
+                provider: data?.provider ?? '(missing)',
+                usage: data?.usage ?? '(missing)',
+                reasoning_chars: typeof message?.reasoning === 'string' ? message.reasoning.length : null,
                 response_keys: data && typeof data === 'object' ? Object.keys(data).slice(0, 20) : [],
                 provider_error: safeDiagnostic(typeof providerError === 'string' ? providerError : JSON.stringify(providerError ?? responseText.slice(0, 1200)))
               }));
@@ -210,6 +215,10 @@ jobs:
               core.error('Kilo returned no usable review text. Response diagnostics: ' + JSON.stringify({
                 http_status: response.status,
                 content_type: contentType,
+                resolved_model: data?.model ?? '(missing)',
+                provider: data?.provider ?? '(missing)',
+                usage: data?.usage ?? '(missing)',
+                reasoning_chars: typeof message?.reasoning === 'string' ? message.reasoning.length : null,
                 response_keys: data && typeof data === 'object' ? Object.keys(data).slice(0, 20) : [],
                 choice_count: Array.isArray(data?.choices) ? data.choices.length : 0,
                 finish_reason: choice?.finish_reason ?? '(missing)',
