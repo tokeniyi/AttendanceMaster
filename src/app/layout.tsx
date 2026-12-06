@@ -17,7 +17,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark">
-      <body className={`${inter.className} min-h-screen bg-background text-foreground selection:bg-primary/20`}>
+      <body suppressHydrationWarning className={`${inter.className} min-h-screen bg-background text-foreground selection:bg-primary/20`}>
         <div className="fixed inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-primary/5 via-background to-background opacity-50" />
         <div className="flex relative z-0">
           <Sidebar />
