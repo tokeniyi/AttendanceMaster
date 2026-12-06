@@ -151,7 +151,7 @@ jobs:
               'Never claim to have executed tests or seen files not provided.',
               'CI is only a snapshot, not proof of test completeness.',
               'Return headings: Summary, Confirmed Findings, Potential Risks, Tests, Coverage and Limitations.',
-              'If no substantiated findings, state that; do not claim approval.'
+              'If no substantiated findings, state that; do not claim approval.',
               'Keep the final review concise (no more than about 1200 words) and prioritize actionable, evidence-backed findings.'
             ].join(' ');
             const prompt = JSON.stringify({
