@@ -32,7 +32,7 @@ The repository defines these scripts in `package.json`:
 - `npm test` (Vitest)
 - `npm run build`
 
-Validation is being run through the pull request's GitHub Actions checks. Results will be recorded here after the checks complete. No dependency changes or migrations are part of this fix.
+A GitHub Actions lookup for the PR head commit returned no workflow runs, so there are no CI results available to report at this time. The configured project scripts above were not executed in a local runtime during this task. This change is a one-line React attribute addition and does not alter application logic, dependencies, or migrations. Before merge, run the listed lint, typecheck, Vitest, and build scripts (or ensure repository CI runs them).
 
 ## Scope
 
