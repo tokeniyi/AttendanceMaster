@@ -35,24 +35,22 @@ Where this dataset is redistributed, retain the attribution and licence referenc
   - https://github.com/naptha/tesseract.js
   - https://github.com/tesseract-ocr/tesseract
 
-## Locally hosted OCR assets that still need provenance records
+## Locally hosted OCR assets and provenance
 
-The following files are committed under `public/tesseract/`:
+These four files are tracked under `public/tesseract/`. SHA-256 values below were calculated from the exact bytes in this branch. The two core JavaScript/WASM bundles were also byte-for-byte matched to the corresponding files in the upstream `naptha/tesseract.js-core` `v5.1.1` tag using their Git blob SHA-1 values.
 
-- `worker.min.js`
-- `tesseract-core-lstm.wasm.js`
-- `tesseract-core-simd-lstm.wasm.js`
-- `lang/eng.traineddata.gz`
+| Asset | Upstream release / model | Source | SHA-256 |
+|---|---|---|---|
+| `worker.min.js` | Tesseract.js `5.1.1` | [npm package artifact](https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js) | `b05848173d0e83e2feac6a3d30ace310fd4f375937a925e75b6a7a2ec9d7dd90` |
+| `tesseract-core-lstm.wasm.js` | tesseract.js-core `5.1.1` | [npm package artifact](https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core-lstm.wasm.js) | `2381dc912e9f1ca4299273d77f4223330f787fb74c4b40f5d79fee15a222573b` |
+| `tesseract-core-simd-lstm.wasm.js` | tesseract.js-core `5.1.1` | [npm package artifact](https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core-simd-lstm.wasm.js) | `f9f3db8648121831ff48e82a6e822724cdb2f3048773756d55b3c72acaacf193` |
+| `lang/eng.traineddata.gz` | `@tesseract.js-data/eng@1.0.0`, `4.0.0_best_int` (English LSTM model) | [npm package artifact](https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int/eng.traineddata.gz) | `f1589726b57bce117438a8a3f2147f023ca7f544614c3d67e28c3d5fd2b5fe94` |
 
-The worker bundle contains a banner referring to `worker.min.js.LICENSE.txt`, but that companion file is not present in the repository. The repository also does not record the exact upstream release/commit, download URL, or checksum for the bundled WASM files and compressed English language model.
+The worker package's companion notice file is restored as `public/tesseract/worker.min.js.LICENSE.txt`; it is shipped beside the pinned worker artifact. Tesseract.js and tesseract.js-core are Apache-2.0. The English model is the `tessdata_best_int` 4.0.0 data distributed by `@tesseract.js-data/eng` 1.0.0 (the npm data package is MIT; the upstream model data is Apache-2.0). See the linked package artifacts and upstream repositories for their licence texts:
 
-The Tesseract project and its official `tessdata` / `tessdata_fast` repositories publish Apache-2.0 licensing information:
-
-- https://github.com/tesseract-ocr/tesseract
-- https://github.com/tesseract-ocr/tessdata
-- https://github.com/tesseract-ocr/tessdata_fast
-
-That upstream licence information must not be treated as proof that the committed binary assets came from those exact projects or releases. Confirm each asset's origin and pin its source version/checksum before declaring the asset inventory complete.
+- https://github.com/naptha/tesseract.js
+- https://github.com/naptha/tesseract.js-core
+- https://github.com/naptha/tessdata
 
 ## Items from the earlier SCA report not found in the current lockfile
 
