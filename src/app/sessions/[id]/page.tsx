@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { COLUMN_TYPE_CONFIG, isSerialLabel, type ColumnType } from "@/lib/semanticAnalyzer";
 import { canFinalize, reviewProgress } from "@/services/approval";
 import { appendHistory, createHistory, redoHistory, undoHistory, maxColumns } from "@/services/sessionWorkspaceHistory";
+import { resolveSessionWorkspaceKeyAction } from "@/services/sessionWorkspaceKeyboard";
 
 const CellInput = ({ initialValue, onChange, isHeader }: { initialValue: string, onChange: (val: string) => void, isHeader?: boolean }) => {
   const [val, setVal] = useState(initialValue);
@@ -268,36 +269,36 @@ export default function SessionWorkspace() {
     setFocusedRowIdx(i => (i !== null && i < current.length - 1) ? i + 1 : i);
   }, [pushHistory]);
 
-  // Ignore shortcuts in editable controls. Stable callbacks and refs keep this
-  // listener mounted across row edits and focus changes.
+  // Stable callbacks and refs keep this listener mounted across edits and focus changes.
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const target = e.target;
-      if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]'))) return;
-      const mod = e.ctrlKey || e.metaKey;
-      const key = e.key.toLowerCase();
-      if (mod && key === 'z') {
-        e.preventDefault();
-        if (e.shiftKey) redo(); else undo();
-        return;
-      }
-      if (mod && key === 'y') {
-        e.preventDefault();
-        redo();
-        return;
-      }
-      const workspaceHasFocus = target === document.body || target === document.documentElement || target instanceof HTMLTableRowElement;
-      const rowCount = tableDataRef.current.length;
-      if (!workspaceHasFocus || rowCount === 0) return;
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setFocusedRowIdx(p => p === null ? 0 : Math.min(p + 1, rowCount - 1));
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
+      const editableTarget = target instanceof HTMLElement && (
+        target.isContentEditable ||
+        Boolean(target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]'))
+      );
+      const action = resolveSessionWorkspaceKeyAction({
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        shiftKey: e.shiftKey,
+        editableTarget,
+        workspaceFocused: target === document.body || target === document.documentElement || target instanceof HTMLTableRowElement,
+        hasRows: tableDataRef.current.length > 0,
+        hasFocusedRow: focusedRowIdxRef.current !== null,
+      });
+      if (!action) return;
+      e.preventDefault();
+      if (action === "undo") undo();
+      else if (action === "redo") redo();
+      else if (action === "next-row") {
+        const count = tableDataRef.current.length;
+        setFocusedRowIdx(p => p === null ? 0 : Math.min(p + 1, count - 1));
+      } else if (action === "previous-row") {
         setFocusedRowIdx(p => p === null ? 0 : Math.max(p - 1, 0));
-      } else if (e.key === 'Enter' && focusedRowIdxRef.current !== null) {
-        e.preventDefault();
-        approveRow(focusedRowIdxRef.current);
+      } else if (action === "approve") {
+        const index = focusedRowIdxRef.current;
+        if (index !== null) approveRow(index);
       }
     };
     window.addEventListener('keydown', h);
