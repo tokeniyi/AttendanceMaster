@@ -15,6 +15,8 @@ import { Session, Member, MatchResult } from "@/types";
 import { cn } from "@/lib/utils";
 import { COLUMN_TYPE_CONFIG, isSerialLabel, type ColumnType } from "@/lib/semanticAnalyzer";
 import { canFinalize, reviewProgress } from "@/services/approval";
+import { appendHistory, createHistory, redoHistory, undoHistory, maxColumns } from "@/services/sessionWorkspaceHistory";
+import { resolveSessionWorkspaceKeyAction } from "@/services/sessionWorkspaceKeyboard";
 
 const CellInput = ({ initialValue, onChange, isHeader }: { initialValue: string, onChange: (val: string) => void, isHeader?: boolean }) => {
   const [val, setVal] = useState(initialValue);
@@ -56,7 +58,10 @@ const SessionRow = memo(function SessionRow({
   const padded = Array.from({ length: numCols }, (_, i) => cells[i] ?? '');
   return (
                     <tr
-                      onClick={() => onFocus(rIdx)}
+                      data-row-index={rIdx}
+                      tabIndex={isFocused ? 0 : -1}
+                      aria-selected={isFocused}
+                      onClick={e => { onFocus(rIdx); e.currentTarget.focus({ preventScroll: true }); }}
                       className={cn(
                         "border-b border-white/[0.04] cursor-pointer transition-colors relative",
                         isFocused ? "bg-primary/[0.06]" : "hover:bg-white/[0.02]",
@@ -117,16 +122,21 @@ export default function SessionWorkspace() {
   const [session, setSession] = useState<Session | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [tableData, setTableData] = useState<MatchResult[]>([]);
+  const tableDataRef = useRef(tableData);
+  tableDataRef.current = tableData;
   const [history, setHistory] = useState<MatchResult[][]>([]);
   const [historyIdx, setHistoryIdx] = useState(-1);
   const [isLoading, setIsLoading] = useState(true);
   const [focusedRowIdx, setFocusedRowIdx] = useState<number | null>(null);
+  const focusedRowIdxRef = useRef(focusedRowIdx);
+  focusedRowIdxRef.current = focusedRowIdx;
   const [zoom, setZoom] = useState(1);
   const [numCols, setNumCols] = useState(1);
   const [showDebug, setShowDebug] = useState(false);
   const [sourceImageUrl, setSourceImageUrl] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const imagePanelRef = useRef<HTMLDivElement>(null);
+  const historyRef = useRef(createHistory<MatchResult[]>([]));
 
   // Infer column types from header row data using shared inference
   const colSchemas = useMemo(() => {
@@ -163,12 +173,12 @@ export default function SessionWorkspace() {
         }
         const data: MatchResult[] = sRes.data.suggested_table || [];
         setTableData(data);
-        setHistory([data]);
-        setHistoryIdx(0);
+        const initialHistory = createHistory(data);
+        historyRef.current = initialHistory;
+        setHistory(initialHistory.entries);
+        setHistoryIdx(initialHistory.index);
         if (data.length > 0) setFocusedRowIdx(0);
-        // Infer max column count from data
-        const max = data.reduce((m, r) => Math.max(m, r.columns?.length ?? 1), 1);
-        setNumCols(max);
+        setNumCols(maxColumns(data));
       }
       if (mRes.data) setMembers(mRes.data);
       setIsLoading(false);
@@ -176,10 +186,12 @@ export default function SessionWorkspace() {
     load();
   }, [id]);
 
-  // Visual sync: pan to focused row
+  // Visual sync: pan only when focus or zoom changes. Reading current data from
+  // a ref prevents every cell edit from re-triggering a smooth scroll.
   useEffect(() => {
-    if (focusedRowIdx === null || !tableData[focusedRowIdx]?.bbox || !imagePanelRef.current) return;
-    const bbox = tableData[focusedRowIdx].bbox!;
+    const focused = focusedRowIdx === null ? null : tableDataRef.current[focusedRowIdx];
+    if (!focused?.bbox || !imagePanelRef.current) return;
+    const bbox = focused.bbox;
     const panel = imagePanelRef.current;
     panel.scrollTo({
       left: Math.max(0, (bbox.x0 + bbox.x1) / 2 * zoom - panel.clientWidth / 2),
@@ -188,34 +200,45 @@ export default function SessionWorkspace() {
     });
   }, [focusedRowIdx, zoom]);
 
-  // Keyboard navigation
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      if (e.key === 'ArrowDown') setFocusedRowIdx(p => Math.min((p ?? 0) + 1, tableData.length - 1));
-      if (e.key === 'ArrowUp') setFocusedRowIdx(p => Math.max((p ?? 0) - 1, 0));
-      if (e.key === 'Enter' && focusedRowIdx !== null) approveRow(focusedRowIdx);
-      if ((e.ctrlKey || e.metaKey) && e.key === 'z') undo();
-      if ((e.ctrlKey || e.metaKey) && e.key === 'y') redo();
-    };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [focusedRowIdx, tableData, history, historyIdx]);
-
-  const pushHistory = (newData: MatchResult[]) => {
+  // Keep a synchronous history cursor so deferred transitions cannot use stale state.
+  const pushHistory = useCallback((newData: MatchResult[]) => {
+    const next = appendHistory(historyRef.current, newData);
+    historyRef.current = next;
     startTransition(() => {
       setTableData(newData);
-      const newHistory = history.slice(0, historyIdx + 1);
-      newHistory.push(newData);
-      setHistory(newHistory);
-      setHistoryIdx(newHistory.length - 1);
-      const max = newData.reduce((m, r) => Math.max(m, r.columns?.length ?? 1), 1);
-      setNumCols(max);
+      setHistory(next.entries);
+      setHistoryIdx(next.index);
+      setNumCols(maxColumns(newData));
     });
-  };
+  }, [startTransition]);
 
-  const undo = () => { if (historyIdx > 0) { startTransition(() => { setTableData(history[historyIdx - 1]); setHistoryIdx(h => h - 1); }); } };
-  const redo = () => { if (historyIdx < history.length - 1) { startTransition(() => { setTableData(history[historyIdx + 1]); setHistoryIdx(h => h + 1); }); } };
+  const undo = useCallback(() => {
+    const current = historyRef.current;
+    const next = undoHistory(current);
+    if (next === current) return;
+    historyRef.current = next;
+    const data = next.entries[next.index];
+    startTransition(() => {
+      setTableData(data);
+      setHistory(next.entries);
+      setHistoryIdx(next.index);
+      setNumCols(maxColumns(data));
+    });
+  }, [startTransition]);
+
+  const redo = useCallback(() => {
+    const current = historyRef.current;
+    const next = redoHistory(current);
+    if (next === current) return;
+    historyRef.current = next;
+    const data = next.entries[next.index];
+    startTransition(() => {
+      setTableData(data);
+      setHistory(next.entries);
+      setHistoryIdx(next.index);
+      setNumCols(maxColumns(data));
+    });
+  }, [startTransition]);
 
   const editCell = (rowIdx: number, colIdx: number, value: string) => {
     const nd = tableData.map((r, i) => {
@@ -238,11 +261,65 @@ export default function SessionWorkspace() {
     pushHistory(nd);
   };
 
-  const approveRow = (idx: number) => {
-    const nd = tableData.map((r, i) => i !== idx ? r : { ...r, status: 'approved' as const });
+  const approveRow = useCallback((idx: number) => {
+    const current = tableDataRef.current;
+    if (idx < 0 || idx >= current.length) return;
+    const nd = current.map((r, i) => i !== idx ? r : { ...r, status: 'approved' as const });
     pushHistory(nd);
-    setFocusedRowIdx(i => (i !== null && i < tableData.length - 1) ? i + 1 : i);
-  };
+    setFocusedRowIdx(i => (i !== null && i < current.length - 1) ? i + 1 : i);
+  }, [pushHistory]);
+
+  // Stable callbacks and refs keep this listener mounted across edits and focus changes.
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const target = e.target;
+      const editableTarget = target instanceof HTMLElement && (
+        target.isContentEditable ||
+        Boolean(target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]'))
+      );
+      const action = resolveSessionWorkspaceKeyAction({
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        shiftKey: e.shiftKey,
+        editableTarget,
+        workspaceFocused: target === document.body || target === document.documentElement || target instanceof HTMLTableRowElement,
+        hasRows: tableDataRef.current.length > 0,
+        hasFocusedRow: focusedRowIdxRef.current !== null,
+      });
+      if (!action) return;
+      e.preventDefault();
+      if (action === "undo") undo();
+      else if (action === "redo") redo();
+      else if (action === "next-row") {
+        const count = tableDataRef.current.length;
+        setFocusedRowIdx(p => p === null ? 0 : Math.min(p + 1, count - 1));
+      } else if (action === "previous-row") {
+        setFocusedRowIdx(p => p === null ? 0 : Math.max(p - 1, 0));
+      } else if (action === "approve") {
+        const index = focusedRowIdxRef.current;
+        if (index !== null) approveRow(index);
+      }
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [approveRow, undo, redo]);
+
+  // Clamp selection when undo/redo or structural edits change the row count.
+  useEffect(() => {
+    if (tableData.length === 0) {
+      if (focusedRowIdx !== null) setFocusedRowIdx(null);
+    } else if (focusedRowIdx !== null && focusedRowIdx >= tableData.length) {
+      setFocusedRowIdx(tableData.length - 1);
+    }
+  }, [focusedRowIdx, tableData.length]);
+
+  // Make the selected row the actual keyboard focus target.
+  useEffect(() => {
+    if (focusedRowIdx === null || focusedRowIdx < 0 || focusedRowIdx >= tableData.length) return;
+    const row = document.querySelector<HTMLTableRowElement>('tr[data-row-index="' + focusedRowIdx + '"]');
+    row?.focus({ preventScroll: true });
+  }, [focusedRowIdx, tableData.length]);
 
   const flagRow = (idx: number) => {
     const nd = tableData.map((r, i) => i !== idx ? r : { ...r, status: 'flagged' as const });
@@ -255,8 +332,9 @@ export default function SessionWorkspace() {
   };
 
   const deleteRow = (idx: number) => {
-    pushHistory(tableData.filter((_, i) => i !== idx));
-    setFocusedRowIdx(null);
+    const nextData = tableData.filter((_, i) => i !== idx);
+    pushHistory(nextData);
+    setFocusedRowIdx(nextData.length ? Math.min(idx, nextData.length - 1) : null);
   };
 
   const mergeRowUp = (idx: number) => {
@@ -415,7 +493,11 @@ export default function SessionWorkspace() {
           <div ref={imagePanelRef} className="flex-1 overflow-auto scrollbar-hide p-8">
             <div className="relative inline-block transition-transform duration-500 ease-out origin-top-left" style={{ transform: `scale(${zoom})` }}>
               {sourceImageUrl && (
-                <img src={sourceImageUrl} alt="Source" className="max-w-none shadow-2xl border border-white/10 rounded-sm" />
+                <>
+                  {/* Preserve native dimensions so OCR bounding boxes stay aligned. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={sourceImageUrl} alt="Source" className="max-w-none shadow-2xl border border-white/10 rounded-sm" />
+                </>
               )}
               {/* Debug overlay: show all region bboxes when debug mode active */}
               {showDebug && tableData.map((row, idx) => row.bbox && (

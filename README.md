@@ -32,7 +32,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
 
 ### 4. Installation
 ```bash
-npm ci --legacy-peer-deps   # or npm install --legacy-peer-deps
+npm ci
 ```
 
 ### 5. Run Locally
@@ -44,7 +44,7 @@ Other scripts: `npm test` (Vitest), `npm run typecheck`, `npm run build`.
 
 ## Core Features
 
-- **Local OCR**: Scan attendance sheets in the browser using Tesseract.js. The image is processed on your device and is not sent to an OCR API; the scan is then stored in your private Supabase bucket. The Tesseract language data (`eng.traineddata`) is not bundled in `public/tesseract/`, so tesseract.js downloads it from its default CDN on first use.
+- **Local OCR**: Scan attendance sheets in the browser using Tesseract.js. The image is processed on your device and is not sent to an OCR API; the scan is then stored in your private Supabase bucket. The English LSTM language model (`public/tesseract/lang/eng.traineddata.gz`) is bundled and served locally with the worker and WASM core. OCR uses the self-hosted assets under `/tesseract/`; the language model is not fetched from a third-party CDN. Scan images are stored in the private Supabase `attendance-scans` bucket.
 - **Smart Matching**: Uses Fuse.js for fuzzy name matching against the member roster. Matching can prefer stored corrections (see below), but the app does not yet write new ones.
 - **CSV Workflow**: Bulk import members and export attendance reports for existing administrative workflows.
 - **Premium UI**: Dark-mode first design with a focus on speed and reliability.

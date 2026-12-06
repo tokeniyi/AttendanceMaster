@@ -15,21 +15,28 @@ concurrency:
 
 jobs:
   test:
-    name: Unit tests and build
+    name: Install, test, build, lint, typecheck, and audit
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          # Node 22+ has a native WebSocket, which @supabase/realtime-js requires.
-          # On Node 20, creating any Supabase client throws.
           node-version: 22
           cache: npm
 
-      - name: Install dependencies
-        run: npm ci --legacy-peer-deps
+      - name: Use npm CLI with the peer-dependency resolver fix
+        run: |
+          npm install --global npm@11.21.3
+          node --version
+          npm --version
+
+      - name: Install dependencies from committed lockfile
+        run: npm ci
+
+      - name: Verify key dependency versions and peer resolution
+        run: npm ls next react react-dom eslint-config-next sharp vitest vite @vitest/mocker tinypool postcss
 
       - name: Run tests
         run: npm test
@@ -37,6 +44,27 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          # Placeholder values so the build can run without real Supabase credentials.
           NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+
+      - name: Run lint
+        run: npm run lint
+
+      - name: Run typecheck
+        run: npm run typecheck
+
+      - name: Run dependency security audit
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" 2>&1
+          status=$?
+          set -e
+          node <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/npm-audit.json', 'utf8'));
+          console.log('Dependency audit summary:');
+          console.log(JSON.stringify(report.metadata?.vulnerabilities ?? {}, null, 2));
+          NODE
+          cat "$RUNNER_TEMP/npm-audit.json"
+          exit "$status"
