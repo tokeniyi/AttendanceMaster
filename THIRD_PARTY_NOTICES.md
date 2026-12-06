@@ -37,7 +37,7 @@ Where this dataset is redistributed, retain the attribution and licence referenc
 
 ## Locally hosted OCR assets and provenance
 
-These four files are tracked under `public/tesseract/`. SHA-256 values below were calculated from the exact bytes in this branch. The two core JavaScript/WASM bundles were also byte-for-byte matched to the corresponding files in the upstream `naptha/tesseract.js-core` `v5.1.1` tag using their Git blob SHA-1 values.
+These four files are tracked under `public/tesseract/`. SHA-256 values below were calculated from the exact bytes in this branch. The two core JavaScript/WASM bundles were byte-for-byte matched to the corresponding files in the upstream `naptha/tesseract.js-core` `v5.1.1` tag, and the English model was byte-for-byte matched to `naptha/tessdata`'s `4.0.0_best_int` file on `gh-pages`, using Git blob SHA-1 values.
 
 | Asset | Upstream release / model | Source | SHA-256 |
 |---|---|---|---|
