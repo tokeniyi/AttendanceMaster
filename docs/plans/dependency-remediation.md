@@ -44,13 +44,19 @@ This file records the dependency groups changed in this PR and the CI evidence f
 - Tesseract.js and the checked-in worker/WASM/model assets remain a separate coordinated OCR update.
 - Next.js 16, Vitest 5, ESLint 10 and TypeScript 7 remain separate major migrations.
 
+## Completed repository maintenance (2026-12-06)
+
+- **Tesseract assets:** Recorded upstream package/model versions, pinned source URLs and SHA-256 checksums for all four committed assets in `THIRD_PARTY_NOTICES.md`. The two core bundles were byte-for-byte verified against `tesseract.js-core@5.1.1` upstream files.
+- **Worker licence companion:** Restored `public/tesseract/worker.min.js.LICENSE.txt` alongside the worker bundle.
+- **README:** Corrected the OCR description to state that the English `4.0.0_best_int` model is bundled and served from the app's local `/tesseract/lang` path; scans are stored in the private Supabase bucket.
+- **Kilo credential:** The repository secret was replaced with a valid credential. The workflow response-handling correction is on this branch (commit `46091f8`); the latest reported run completed successfully.
+- **GitHub Dependency Graph:** Enabled in repository settings. Dependency Graph is no longer an outstanding blocker.
+
 ## Remaining non-dependency items
 
-- Kilo gateway returns HTTP 401; repository owner must replace the rejected `KILO_API_KEY` secret.
-- GitHub Dependency Review returned 403 because the repository Dependency Graph endpoint is unavailable; its failed workflow was removed. The npm lockfile audit remains active.
-- OCR asset source/version/checksum and the missing `worker.min.js.LICENSE.txt` still need confirmation.
-- The repository has no root `LICENSE`; the project owner must choose its intended licence.
-- SQL approval-function contract issue is reserved for a separate application/data-integrity task.
+- No root `LICENSE` file exists. The project owner must choose the intended application licence; this PR does not invent one.
+- Major migrations (including Next.js 16, a Tesseract major upgrade, ESLint 10, TypeScript 7, Tailwind Merge 3 and Lucide React 1) remain separate work because they can change APIs or application behaviour.
+- The SQL approval-function contract issue identified in the maintenance report remains a separate application/data-integrity task and is not changed in this dependency-focused PR.
 
 ## Final validation
 
