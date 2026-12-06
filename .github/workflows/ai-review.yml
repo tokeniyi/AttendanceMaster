@@ -23,13 +23,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout PR as read-only source data
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
 
       - name: Contextual review with Kilo AI
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           KILO_API_KEY: ${{ secrets.KILO_API_KEY }}
           KILO_MODEL: ${{ vars.KILO_MODEL || 'kilo-auto/free' }}
@@ -63,9 +63,11 @@ jobs:
             const changedFiles = await github.paginate(github.rest.pulls.listFiles, {
               owner, repo, pull_number, per_page: 100
             });
-            const changed = changedFiles.map(f => f.filename).filter(safe);
+            // Filter before building the outbound payload; excluded paths must never leave the runner.
+            const reviewableFiles = changedFiles.filter(f => safe(f.filename));
+            const changed = reviewableFiles.map(f => f.filename);
             let diff = '', patchesIncluded = 0;
-            for (const f of changedFiles) {
+            for (const f of reviewableFiles) {
               const part = `File: ${f.filename}\n${f.patch || '[No text patch available]'}\n\n`;
               if (diff.length + part.length > 32000) break;
               diff += part;
@@ -149,12 +151,13 @@ jobs:
               'Never claim to have executed tests or seen files not provided.',
               'CI is only a snapshot, not proof of test completeness.',
               'Return headings: Summary, Confirmed Findings, Potential Risks, Tests, Coverage and Limitations.',
-              'If no substantiated findings, state that; do not claim approval.'
+              'If no substantiated findings, state that; do not claim approval.',
+              'Keep the final review concise (no more than about 1200 words) and prioritize actionable, evidence-backed findings.'
             ].join(' ');
             const prompt = JSON.stringify({
               title: pr.title, description: (pr.body || '').slice(0,3500),
               head_sha: pr.head.sha, base_sha: pr.base.sha,
-              patches_included: patchesIncluded, patches_total: changedFiles.length,
+              patches_included: patchesIncluded, patches_total: reviewableFiles.length,
               repository_files_eligible: all.length, scan_capped: scanCapped,
               ci_snapshot: ci, diff,
               context: contextFiles
@@ -165,16 +168,67 @@ jobs:
               body: JSON.stringify({
                 model: process.env.KILO_MODEL,
                 messages: [{role:'system',content:system},{role:'user',content:prompt}],
-                max_tokens: 4000, temperature: 0.1
+                max_tokens: 8000, temperature: 0.1
               }),
               signal: AbortSignal.timeout(180000)
             });
-            if (!response.ok) throw new Error(`Kilo gateway failed (HTTP ${response.status})`);
-            const data = await response.json();
-            const raw = data.choices?.[0]?.message?.content;
+            const responseText = await response.text();
+            let data = null;
+            try {
+              data = responseText ? JSON.parse(responseText) : null;
+            } catch {
+              // Keep response diagnostics bounded and redact common credential formats.
+            }
+            const safeDiagnostic = value => String(value ?? '')
+              .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [REDACTED]')
+              .replace(/(sk-[A-Za-z0-9_-]{8,})/g, '[REDACTED_KEY]')
+              .replace(/([?&](?:key|token|api_key)=)[^&\s]+/gi, '$1[REDACTED]')
+              .slice(0, 1200);
+            const choice = data?.choices?.[0];
+            const message = choice?.message;
+            const raw = message?.content;
+            const contentType = response.headers.get('content-type') || '(missing)';
+            const messageShape = message && typeof message === 'object'
+              ? Object.keys(message).slice(0, 20) : [];
+            const contentShape = Array.isArray(raw)
+              ? raw.slice(0, 12).map(part => ({type: part?.type, keys: part && typeof part === 'object' ? Object.keys(part).slice(0, 10) : []}))
+              : raw === null || raw === undefined ? String(raw) : typeof raw;
+            const providerError = data?.error ?? data?.detail ?? data?.message;
+            if (!response.ok) {
+              core.error('Kilo gateway error diagnostics: ' + JSON.stringify({
+                http_status: response.status,
+                content_type: contentType,
+                resolved_model: data?.model ?? '(missing)',
+                provider: data?.provider ?? '(missing)',
+                usage: data?.usage ?? '(missing)',
+                reasoning_chars: typeof message?.reasoning === 'string' ? message.reasoning.length : null,
+                response_keys: data && typeof data === 'object' ? Object.keys(data).slice(0, 20) : [],
+                provider_error: safeDiagnostic(typeof providerError === 'string' ? providerError : JSON.stringify(providerError ?? responseText.slice(0, 1200)))
+              }));
+              throw new Error(`Kilo gateway failed (HTTP ${response.status})`);
+            }
             const review = typeof raw === 'string' ? raw.trim() : Array.isArray(raw)
-              ? raw.filter(p => p?.type === 'text').map(p => p.text).join('\n').trim() : '';
-            if (!review) throw new Error('Kilo returned no usable review text');
+              ? raw.map(part => typeof part === 'string' ? part : typeof part?.text === 'string' ? part.text : '')
+                  .filter(Boolean).join('\n').trim()
+              : typeof raw?.text === 'string' ? raw.text.trim() : '';
+            if (!review) {
+              core.error('Kilo returned no usable review text. Response diagnostics: ' + JSON.stringify({
+                http_status: response.status,
+                content_type: contentType,
+                resolved_model: data?.model ?? '(missing)',
+                provider: data?.provider ?? '(missing)',
+                usage: data?.usage ?? '(missing)',
+                reasoning_chars: typeof message?.reasoning === 'string' ? message.reasoning.length : null,
+                response_keys: data && typeof data === 'object' ? Object.keys(data).slice(0, 20) : [],
+                choice_count: Array.isArray(data?.choices) ? data.choices.length : 0,
+                finish_reason: choice?.finish_reason ?? '(missing)',
+                message_keys: messageShape,
+                content_shape: contentShape,
+                provider_error: safeDiagnostic(typeof providerError === 'string' ? providerError : JSON.stringify(providerError ?? '')),
+                response_preview: data ? '(JSON parsed; body omitted)' : safeDiagnostic(responseText)
+              }));
+              throw new Error('Kilo returned no usable review text; inspect the bounded response diagnostics above.');
+            }
             const latest = await github.rest.pulls.get({owner,repo,pull_number});
             if (latest.data.head.sha !== pr.head.sha) {
               core.notice('PR changed while reviewing; suppressing stale results');
