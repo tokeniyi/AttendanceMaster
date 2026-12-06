@@ -171,12 +171,55 @@ jobs:
               }),
               signal: AbortSignal.timeout(180000)
             });
-            if (!response.ok) throw new Error(`Kilo gateway failed (HTTP ${response.status})`);
-            const data = await response.json();
-            const raw = data.choices?.[0]?.message?.content;
+            const responseText = await response.text();
+            let data = null;
+            try {
+              data = responseText ? JSON.parse(responseText) : null;
+            } catch {
+              // Keep response diagnostics bounded and redact common credential formats.
+            }
+            const safeDiagnostic = value => String(value ?? '')
+              .replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [REDACTED]')
+              .replace(/(sk-[A-Za-z0-9_-]{8,})/g, '[REDACTED_KEY]')
+              .replace(/([?&](?:key|token|api_key)=)[^&\\s]+/gi, '$1[REDACTED]')
+              .slice(0, 1200);
+            const choice = data?.choices?.[0];
+            const message = choice?.message;
+            const raw = message?.content;
+            const contentType = response.headers.get('content-type') || '(missing)';
+            const messageShape = message && typeof message === 'object'
+              ? Object.keys(message).slice(0, 20) : [];
+            const contentShape = Array.isArray(raw)
+              ? raw.slice(0, 12).map(part => ({type: part?.type, keys: part && typeof part === 'object' ? Object.keys(part).slice(0, 10) : []}))
+              : raw === null || raw === undefined ? String(raw) : typeof raw;
+            const providerError = data?.error ?? data?.detail ?? data?.message;
+            if (!response.ok) {
+              core.error('Kilo gateway error diagnostics: ' + JSON.stringify({
+                http_status: response.status,
+                content_type: contentType,
+                response_keys: data && typeof data === 'object' ? Object.keys(data).slice(0, 20) : [],
+                provider_error: safeDiagnostic(typeof providerError === 'string' ? providerError : JSON.stringify(providerError ?? responseText.slice(0, 1200)))
+              }));
+              throw new Error(`Kilo gateway failed (HTTP ${response.status})`);
+            }
             const review = typeof raw === 'string' ? raw.trim() : Array.isArray(raw)
-              ? raw.filter(p => p?.type === 'text').map(p => p.text).join('\n').trim() : '';
-            if (!review) throw new Error('Kilo returned no usable review text');
+              ? raw.map(part => typeof part === 'string' ? part : typeof part?.text === 'string' ? part.text : '')
+                  .filter(Boolean).join('\\n').trim()
+              : typeof raw?.text === 'string' ? raw.text.trim() : '';
+            if (!review) {
+              core.error('Kilo returned no usable review text. Response diagnostics: ' + JSON.stringify({
+                http_status: response.status,
+                content_type: contentType,
+                response_keys: data && typeof data === 'object' ? Object.keys(data).slice(0, 20) : [],
+                choice_count: Array.isArray(data?.choices) ? data.choices.length : 0,
+                finish_reason: choice?.finish_reason ?? '(missing)',
+                message_keys: messageShape,
+                content_shape: contentShape,
+                provider_error: safeDiagnostic(typeof providerError === 'string' ? providerError : JSON.stringify(providerError ?? '')),
+                response_preview: data ? '(JSON parsed; body omitted)' : safeDiagnostic(responseText)
+              }));
+              throw new Error('Kilo returned no usable review text; inspect the bounded response diagnostics above.');
+            }
             const latest = await github.rest.pulls.get({owner,repo,pull_number});
             if (latest.data.head.sha !== pr.head.sha) {
               core.notice('PR changed while reviewing; suppressing stale results');
