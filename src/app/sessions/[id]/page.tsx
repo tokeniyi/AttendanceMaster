@@ -56,6 +56,9 @@ const SessionRow = memo(function SessionRow({
   const padded = Array.from({ length: numCols }, (_, i) => cells[i] ?? '');
   return (
                     <tr
+                      data-row-index={rIdx}
+                      tabIndex={isFocused ? 0 : -1}
+                      aria-selected={isFocused}
                       onClick={() => onFocus(rIdx)}
                       className={cn(
                         "border-b border-white/[0.04] cursor-pointer transition-colors relative",
@@ -245,19 +248,40 @@ export default function SessionWorkspace() {
     setFocusedRowIdx(i => (i !== null && i < tableData.length - 1) ? i + 1 : i);
   }, [tableData, pushHistory]);
 
-  // Keyboard navigation
+  // Ignore shortcuts in editable controls; keep browser scrolling and native input
+  // editing intact while the workspace handles row navigation and history.
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      if (e.key === 'ArrowDown') setFocusedRowIdx(p => Math.min((p ?? 0) + 1, tableData.length - 1));
-      if (e.key === 'ArrowUp') setFocusedRowIdx(p => Math.max((p ?? 0) - 1, 0));
-      if (e.key === 'Enter' && focusedRowIdx !== null) approveRow(focusedRowIdx);
-      if ((e.ctrlKey || e.metaKey) && e.key === 'z') undo();
-      if ((e.ctrlKey || e.metaKey) && e.key === 'y') redo();
+      const target = e.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]'))) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      if (mod && key === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) redo(); else undo();
+        return;
+      }
+      if (mod && key === 'y') {
+        e.preventDefault();
+        redo();
+        return;
+      }
+      const workspaceHasFocus = target === document.body || target === document.documentElement || target instanceof HTMLTableRowElement;
+      if (!workspaceHasFocus || tableData.length === 0) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setFocusedRowIdx(p => p === null ? 0 : Math.min(p + 1, tableData.length - 1));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setFocusedRowIdx(p => p === null ? 0 : Math.max(p - 1, 0));
+      } else if (e.key === 'Enter' && focusedRowIdx !== null) {
+        e.preventDefault();
+        approveRow(focusedRowIdx);
+      }
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [focusedRowIdx, tableData, history, historyIdx, approveRow, undo, redo]);
+  }, [focusedRowIdx, tableData.length, approveRow, undo, redo]);
 
   const flagRow = (idx: number) => {
     const nd = tableData.map((r, i) => i !== idx ? r : { ...r, status: 'flagged' as const });
