@@ -179,9 +179,9 @@ jobs:
               // Keep response diagnostics bounded and redact common credential formats.
             }
             const safeDiagnostic = value => String(value ?? '')
-              .replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [REDACTED]')
+              .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [REDACTED]')
               .replace(/(sk-[A-Za-z0-9_-]{8,})/g, '[REDACTED_KEY]')
-              .replace(/([?&](?:key|token|api_key)=)[^&\\s]+/gi, '$1[REDACTED]')
+              .replace(/([?&](?:key|token|api_key)=)[^&\s]+/gi, '$1[REDACTED]')
               .slice(0, 1200);
             const choice = data?.choices?.[0];
             const message = choice?.message;
@@ -204,7 +204,7 @@ jobs:
             }
             const review = typeof raw === 'string' ? raw.trim() : Array.isArray(raw)
               ? raw.map(part => typeof part === 'string' ? part : typeof part?.text === 'string' ? part.text : '')
-                  .filter(Boolean).join('\\n').trim()
+                  .filter(Boolean).join('\n').trim()
               : typeof raw?.text === 'string' ? raw.text.trim() : '';
             if (!review) {
               core.error('Kilo returned no usable review text. Response diagnostics: ' + JSON.stringify({
