@@ -65,3 +65,13 @@ This file records the dependency groups changed in this PR and the CI evidence f
 - SHA-256 checksums for all four committed OCR assets were calculated from the branch's tracked file bytes and recorded in `THIRD_PARTY_NOTICES.md`.
 - The latest documentation/provenance-only commits have not been run through the full application CI in this task. PR CI should be allowed to complete before merge.
 
+
+## Dependency Review workflow validation (2026-12-06)
+
+- Verified Dependency Graph was enabled separately; Dependency Review is a distinct pull-request workflow and was not present in the default-branch workflow directory. GitHub retained an active workflow registration, but the workflow file itself was absent from the branch contents.
+- Restored `.github/workflows/dependency-review.yml` on this PR branch. It runs on pull requests targeting `main`, uses the official `actions/dependency-review-action@v5.0.1` (Node 24 runtime), and evaluates runtime and development dependency changes.
+- Policy: fail for newly introduced vulnerabilities at moderate severity or higher. No license allow/deny policy was invented; the action reported that license metadata was unavailable for `actions/checkout@7` and `actions/setup-node@7` in this comparison.
+- Permissions are least-privilege read-only: `contents: read` and `pull-requests: read`. No checkout, dependency installation, or repository scripts are run by the review job.
+- Independent validation: temporary PR #56 targeted a validation branch containing the workflow. Dependency Review run [47621355049](https://github.com/tokeniyi/AttendanceMaster/actions/runs/47621355049) passed. The action reported no newly introduced vulnerable packages at moderate severity or higher.
+- The first v4 test also passed, but emitted a Node 20 deprecation warning. The workflow was upgraded to v5.0.1 and retested; the final run used Node 24 and completed successfully.
+- PR #56 was a test-only PR and was closed after validation. It was not merged. No changes were made directly to `main`.
