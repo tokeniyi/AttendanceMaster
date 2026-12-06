@@ -121,10 +121,14 @@ export default function SessionWorkspace() {
   const [session, setSession] = useState<Session | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [tableData, setTableData] = useState<MatchResult[]>([]);
+  const tableDataRef = useRef(tableData);
+  tableDataRef.current = tableData;
   const [history, setHistory] = useState<MatchResult[][]>([]);
   const [historyIdx, setHistoryIdx] = useState(-1);
   const [isLoading, setIsLoading] = useState(true);
   const [focusedRowIdx, setFocusedRowIdx] = useState<number | null>(null);
+  const focusedRowIdxRef = useRef(focusedRowIdx);
+  focusedRowIdxRef.current = focusedRowIdx;
   const [zoom, setZoom] = useState(1);
   const [numCols, setNumCols] = useState(1);
   const [showDebug, setShowDebug] = useState(false);
@@ -181,17 +185,19 @@ export default function SessionWorkspace() {
     load();
   }, [id]);
 
-  // Visual sync: pan to focused row
+  // Visual sync: pan only when focus or zoom changes. Reading current data from
+  // a ref prevents every cell edit from re-triggering a smooth scroll.
   useEffect(() => {
-    if (focusedRowIdx === null || !tableData[focusedRowIdx]?.bbox || !imagePanelRef.current) return;
-    const bbox = tableData[focusedRowIdx].bbox!;
+    const focused = focusedRowIdx === null ? null : tableDataRef.current[focusedRowIdx];
+    if (!focused?.bbox || !imagePanelRef.current) return;
+    const bbox = focused.bbox;
     const panel = imagePanelRef.current;
     panel.scrollTo({
       left: Math.max(0, (bbox.x0 + bbox.x1) / 2 * zoom - panel.clientWidth / 2),
       top: Math.max(0, (bbox.y0 + bbox.y1) / 2 * zoom - panel.clientHeight / 2),
       behavior: 'smooth',
     });
-  }, [focusedRowIdx, zoom, tableData]);
+  }, [focusedRowIdx, zoom]);
 
   // Keep a synchronous history cursor so deferred transitions cannot use stale state.
   const pushHistory = useCallback((newData: MatchResult[]) => {
@@ -255,13 +261,15 @@ export default function SessionWorkspace() {
   };
 
   const approveRow = useCallback((idx: number) => {
-    const nd = tableData.map((r, i) => i !== idx ? r : { ...r, status: 'approved' as const });
+    const current = tableDataRef.current;
+    if (idx < 0 || idx >= current.length) return;
+    const nd = current.map((r, i) => i !== idx ? r : { ...r, status: 'approved' as const });
     pushHistory(nd);
-    setFocusedRowIdx(i => (i !== null && i < tableData.length - 1) ? i + 1 : i);
-  }, [tableData, pushHistory]);
+    setFocusedRowIdx(i => (i !== null && i < current.length - 1) ? i + 1 : i);
+  }, [pushHistory]);
 
-  // Ignore shortcuts in editable controls; keep browser scrolling and native input
-  // editing intact while the workspace handles row navigation and history.
+  // Ignore shortcuts in editable controls. Stable callbacks and refs keep this
+  // listener mounted across row edits and focus changes.
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const target = e.target;
@@ -279,21 +287,22 @@ export default function SessionWorkspace() {
         return;
       }
       const workspaceHasFocus = target === document.body || target === document.documentElement || target instanceof HTMLTableRowElement;
-      if (!workspaceHasFocus || tableData.length === 0) return;
+      const rowCount = tableDataRef.current.length;
+      if (!workspaceHasFocus || rowCount === 0) return;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setFocusedRowIdx(p => p === null ? 0 : Math.min(p + 1, tableData.length - 1));
+        setFocusedRowIdx(p => p === null ? 0 : Math.min(p + 1, rowCount - 1));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         setFocusedRowIdx(p => p === null ? 0 : Math.max(p - 1, 0));
-      } else if (e.key === 'Enter' && focusedRowIdx !== null) {
+      } else if (e.key === 'Enter' && focusedRowIdxRef.current !== null) {
         e.preventDefault();
-        approveRow(focusedRowIdx);
+        approveRow(focusedRowIdxRef.current);
       }
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [focusedRowIdx, tableData.length, approveRow, undo, redo]);
+  }, [approveRow, undo, redo]);
 
   // Clamp selection when undo/redo or structural edits change the row count.
   useEffect(() => {
