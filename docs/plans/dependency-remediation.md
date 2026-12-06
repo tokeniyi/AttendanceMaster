@@ -60,7 +60,8 @@ This file records the dependency groups changed in this PR and the CI evidence f
 
 ## Final validation
 
-- Final branch head: `a1a370630e681bbefe8a0b2b57525c918599a835`.
-- CI run: [47535329839](https://github.com/tokeniyi/AttendanceMaster/actions/runs/47535329839) — successful.
-- 18 test files passed; production build generated 9/9 static pages; lint and typecheck passed; npm audit reported zero vulnerabilities.
-- The temporary lockfile refresh workflow was removed after the manifest and lockfile were confirmed in sync.
+- Dependency-remediation CI run [47535329839](https://github.com/tokeniyi/AttendanceMaster/actions/runs/47535329839) passed on the dependency changes: 18 test files passed, production build generated 9 static pages, lint and typecheck passed, and `npm audit` reported zero vulnerabilities.
+- The Tesseract core files were compared against upstream `tesseract.js-core@5.1.1` using Git blob SHA-1 and matched exactly.
+- SHA-256 checksums for all four committed OCR assets were calculated from the branch's tracked file bytes and recorded in `THIRD_PARTY_NOTICES.md`.
+- The latest documentation/provenance-only commits have not been run through the full application CI in this task. PR CI should be allowed to complete before merge.
+
