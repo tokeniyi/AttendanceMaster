@@ -15,6 +15,7 @@ import { Session, Member, MatchResult } from "@/types";
 import { cn } from "@/lib/utils";
 import { COLUMN_TYPE_CONFIG, isSerialLabel, type ColumnType } from "@/lib/semanticAnalyzer";
 import { canFinalize, reviewProgress } from "@/services/approval";
+import { appendHistory, createHistory, redoHistory, undoHistory, maxColumns } from "@/services/sessionWorkspaceHistory";
 
 const CellInput = ({ initialValue, onChange, isHeader }: { initialValue: string, onChange: (val: string) => void, isHeader?: boolean }) => {
   const [val, setVal] = useState(initialValue);
@@ -130,6 +131,7 @@ export default function SessionWorkspace() {
   const [sourceImageUrl, setSourceImageUrl] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const imagePanelRef = useRef<HTMLDivElement>(null);
+  const historyRef = useRef(createHistory<MatchResult[]>([]));
 
   // Infer column types from header row data using shared inference
   const colSchemas = useMemo(() => {
@@ -166,12 +168,12 @@ export default function SessionWorkspace() {
         }
         const data: MatchResult[] = sRes.data.suggested_table || [];
         setTableData(data);
-        setHistory([data]);
-        setHistoryIdx(0);
+        const initialHistory = createHistory(data);
+        historyRef.current = initialHistory;
+        setHistory(initialHistory.entries);
+        setHistoryIdx(initialHistory.index);
         if (data.length > 0) setFocusedRowIdx(0);
-        // Infer max column count from data
-        const max = data.reduce((m, r) => Math.max(m, r.columns?.length ?? 1), 1);
-        setNumCols(max);
+        setNumCols(maxColumns(data));
       }
       if (mRes.data) setMembers(mRes.data);
       setIsLoading(false);
@@ -191,35 +193,45 @@ export default function SessionWorkspace() {
     });
   }, [focusedRowIdx, zoom, tableData]);
 
+  // Keep a synchronous history cursor so deferred transitions cannot use stale state.
   const pushHistory = useCallback((newData: MatchResult[]) => {
+    const next = appendHistory(historyRef.current, newData);
+    historyRef.current = next;
     startTransition(() => {
       setTableData(newData);
-      const newHistory = history.slice(0, historyIdx + 1);
-      newHistory.push(newData);
-      setHistory(newHistory);
-      setHistoryIdx(newHistory.length - 1);
-      const max = newData.reduce((m, r) => Math.max(m, r.columns?.length ?? 1), 1);
-      setNumCols(max);
+      setHistory(next.entries);
+      setHistoryIdx(next.index);
+      setNumCols(maxColumns(newData));
     });
-  }, [history, historyIdx, startTransition]);
+  }, [startTransition]);
 
   const undo = useCallback(() => {
-    if (historyIdx > 0) {
-      startTransition(() => {
-        setTableData(history[historyIdx - 1]);
-        setHistoryIdx(h => h - 1);
-      });
-    }
-  }, [history, historyIdx, startTransition]);
+    const current = historyRef.current;
+    const next = undoHistory(current);
+    if (next === current) return;
+    historyRef.current = next;
+    const data = next.entries[next.index];
+    startTransition(() => {
+      setTableData(data);
+      setHistory(next.entries);
+      setHistoryIdx(next.index);
+      setNumCols(maxColumns(data));
+    });
+  }, [startTransition]);
 
   const redo = useCallback(() => {
-    if (historyIdx < history.length - 1) {
-      startTransition(() => {
-        setTableData(history[historyIdx + 1]);
-        setHistoryIdx(h => h + 1);
-      });
-    }
-  }, [history, historyIdx, startTransition]);
+    const current = historyRef.current;
+    const next = redoHistory(current);
+    if (next === current) return;
+    historyRef.current = next;
+    const data = next.entries[next.index];
+    startTransition(() => {
+      setTableData(data);
+      setHistory(next.entries);
+      setHistoryIdx(next.index);
+      setNumCols(maxColumns(data));
+    });
+  }, [startTransition]);
 
   const editCell = (rowIdx: number, colIdx: number, value: string) => {
     const nd = tableData.map((r, i) => {
