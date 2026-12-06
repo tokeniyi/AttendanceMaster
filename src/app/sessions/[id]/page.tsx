@@ -60,7 +60,7 @@ const SessionRow = memo(function SessionRow({
                       data-row-index={rIdx}
                       tabIndex={isFocused ? 0 : -1}
                       aria-selected={isFocused}
-                      onClick={() => onFocus(rIdx)}
+                      onClick={e => { onFocus(rIdx); e.currentTarget.focus({ preventScroll: true }); }}
                       className={cn(
                         "border-b border-white/[0.04] cursor-pointer transition-colors relative",
                         isFocused ? "bg-primary/[0.06]" : "hover:bg-white/[0.02]",
@@ -295,6 +295,22 @@ export default function SessionWorkspace() {
     return () => window.removeEventListener('keydown', h);
   }, [focusedRowIdx, tableData.length, approveRow, undo, redo]);
 
+  // Clamp selection when undo/redo or structural edits change the row count.
+  useEffect(() => {
+    if (tableData.length === 0) {
+      if (focusedRowIdx !== null) setFocusedRowIdx(null);
+    } else if (focusedRowIdx !== null && focusedRowIdx >= tableData.length) {
+      setFocusedRowIdx(tableData.length - 1);
+    }
+  }, [focusedRowIdx, tableData.length]);
+
+  // Make the selected row the actual keyboard focus target.
+  useEffect(() => {
+    if (focusedRowIdx === null || focusedRowIdx < 0 || focusedRowIdx >= tableData.length) return;
+    const row = document.querySelector<HTMLTableRowElement>('tr[data-row-index="' + focusedRowIdx + '"]');
+    row?.focus({ preventScroll: true });
+  }, [focusedRowIdx, tableData.length]);
+
   const flagRow = (idx: number) => {
     const nd = tableData.map((r, i) => i !== idx ? r : { ...r, status: 'flagged' as const });
     pushHistory(nd);
@@ -306,8 +322,9 @@ export default function SessionWorkspace() {
   };
 
   const deleteRow = (idx: number) => {
-    pushHistory(tableData.filter((_, i) => i !== idx));
-    setFocusedRowIdx(null);
+    const nextData = tableData.filter((_, i) => i !== idx);
+    pushHistory(nextData);
+    setFocusedRowIdx(nextData.length ? Math.min(idx, nextData.length - 1) : null);
   };
 
   const mergeRowUp = (idx: number) => {
